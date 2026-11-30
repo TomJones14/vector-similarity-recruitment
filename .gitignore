@@ -1,0 +1,21 @@
+# Licensed or confidential data - never commit
+data/*
+!data/README.md
+outputs/*
+!outputs/.gitkeep
+*.xlsx
+*.csv
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+
+# R
+.Rhistory
+.RData
+.Rproj.user/
+
+# macOS
+.DS_Store
+._*
