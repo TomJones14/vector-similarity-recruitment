@@ -1,0 +1,144 @@
+
+# Libraries
+```{r, warning=FALSE, message=FALSE, results='hide'}
+rm(list = ls())   # clear variables
+cat("\014") 
+library(tidyverse)
+library(fmsb)
+library(lsa)
+library(knitr)
+library(DT)
+library(dplyr)
+library(readxl)
+```
+
+# Reading Data Function
+```{r}
+path <- "../outputs"  # radar CSVs exported by the Python notebook
+dfp_CB  <- read_csv(file.path(path, "dfp_CB_radar.csv"),  show_col_types = FALSE)
+dfp_FB  <- read_csv(file.path(path, "dfp_FB_radar.csv"),  show_col_types = FALSE)
+dfp_6   <- read_csv(file.path(path, "dfp_6_radar.csv"),   show_col_types = FALSE)
+dfp_810 <- read_csv(file.path(path, "dfp_810_radar.csv"), show_col_types = FALSE)
+dfp_WM  <- read_csv(file.path(path, "dfp_WM_radar.csv"),  show_col_types = FALSE)
+dfp_CF  <- read_csv(file.path(path, "dfp_CF_radar.csv"),  show_col_types = FALSE)
+```
+
+# Define Groups
+```{r}
+CB_groups <- c("Defensive Duelling", "Aerial Ability", "Interceptions & Anticipation",
+               "Short Passing", "Progressive Distribution", "Long Passing", "Ball Carrying")
+
+FB_groups <- c("Defensive Duelling", "Interceptions & Recovery", "Crossing",
+               "Chance Creation", "Ball Carrying & Overlap", "1v1 Ability", "Progressive Passing")
+
+six_groups <- c("Defensive Duelling", "Aerial Ability", "Interceptions & Anticipation",
+                "Ball Retention & Recycling", "Progressive Passing", "Long Passing", "Ball Carrying")
+
+groups_810 <- c("Chance Creation", "Goalscoring Threat", "Line Breaking",
+                "Progressive Distribution", "Ball Retention", "Ball Carrying", "Defensive Contribution")
+
+WM_groups <- c("1v1 Ability", "Ball Carrying", "Chance Creation", "Crossing",
+               "Goalscoring Threat", "Box Involvement", "Defensive Contribution")
+
+CF_groups <- c("Finishing", "Aerial Threat", "Movement & Box Presence", "Physical Presence",
+               "Link-up Play", "Chance Creation", "Pressing & Defensive Work")
+```
+
+
+```{r}
+get_group_scores <- function(df, player_id, groups) {
+  player_row  <- df %>% filter(PlayerId == player_id) %>% slice(1)
+  clean_names <- gsub("\n", " ", groups)
+  scores      <- as.numeric(player_row[, clean_names])
+  names(scores) <- groups
+  scores
+}
+```
+
+```{r}
+create_radarchart <- function(data, color, vlabels = colnames(data),
+                              vlcex = 0.7, caxislabels = NULL, title = NULL) {
+  radarchart(
+    data, axistype = 1,
+    pcol = color, pfcol = scales::alpha(color, 0.5), plwd = 2, plty = 1,
+    cglcol = "grey", cglty = 1, cglwd = 0.8,
+    axislabcol = "white",
+    vlcex = vlcex, vlabels = vlabels,
+    caxislabels = caxislabels, title = title
+  )
+}
+```
+
+```{r}
+
+plot_radar <- function(dfp, groups, benchmark_name, top_n = 2) {
+  benchmark_id <- dfp %>% filter(Player == benchmark_name) %>% pull(PlayerId) %>% first()
+  top_ids <- dfp %>%
+    filter(PlayerId != benchmark_id, !is.na(WeightedRank)) %>%
+    arrange(WeightedRank) %>%
+    slice(1:top_n) %>%
+    pull(PlayerId)
+  all_ids <- c(benchmark_id, top_ids)
+
+  player_scores <- lapply(all_ids, function(pid) {
+    get_group_scores(dfp, pid, groups)
+  })
+  
+  score_matrix <- do.call(rbind, player_scores)
+  
+  # Dynamic bounds based on actual data range
+  lo <- floor(min(score_matrix) * 10) / 10
+  hi <- ceiling(max(score_matrix) * 10) / 10
+  
+  min_max <- rbind(
+    setNames(rep(hi, length(groups)), groups),
+    setNames(rep(lo, length(groups)), groups)
+  )
+
+  df_plot <- as.data.frame(do.call(rbind, c(list(min_max), player_scores)))
+  
+  get_label <- function(pid) {
+    row <- dfp %>% filter(PlayerId == pid) %>% slice(1)
+    paste(row$Player, "-", row$`Team within selected timeframe`)
+  }
+  rownames(df_plot) <- c("max", "min", sapply(all_ids, get_label))
+  
+  colors_radar <- c("#3d85c8", "#e06c4a", "#4caf50")[1:(top_n + 1)]
+  par(mar = c(1, 2, 2, 2))
+  create_radarchart(
+    data    = df_plot,
+    color   = colors_radar,
+    vlabels = groups,
+    title   = paste("Profile:", get_label(benchmark_id))
+  )
+  legend("bottomleft",
+         legend   = rownames(df_plot)[-c(1, 2)],
+         horiz    = FALSE, bty = "n", pch = 20,
+         col      = colors_radar,
+         text.col = "black", cex = 0.8, pt.cex = 1.5)
+}
+```
+
+```{r}
+plot_radar(dfp_CB,  CB_groups,   "Marc Guéhi")
+```
+
+```{r}
+plot_radar(dfp_FB,  FB_groups,   "A. Hakimi")
+```
+
+```{r}
+plot_radar(dfp_6,   six_groups,  "C. Baleba")
+```
+
+```{r}
+plot_radar(dfp_810, groups_810,  "K. De Bruyne")
+```
+
+```{r}
+plot_radar(dfp_WM,  WM_groups,   "J. Doku")
+```
+
+```{r}
+plot_radar(dfp_CF,  CF_groups,   "E. Haaland")
+```
